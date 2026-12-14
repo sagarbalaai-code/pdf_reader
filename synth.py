@@ -3,16 +3,33 @@ import re
 
 import edge_tts
 
-VOICE = os.environ.get("TTS_VOICE", "en-US-AriaNeural")
+VOICES = [
+    ("en-US-AvaMultilingualNeural", "Ava · US female"),
+    ("en-US-AndrewMultilingualNeural", "Andrew · US male"),
+    ("en-US-EmmaMultilingualNeural", "Emma · US female"),
+    ("en-US-BrianMultilingualNeural", "Brian · US male"),
+    ("en-US-JennyNeural", "Jenny · US female"),
+    ("en-US-GuyNeural", "Guy · US male"),
+    ("en-GB-SoniaNeural", "Sonia · UK female"),
+    ("en-GB-RyanNeural", "Ryan · UK male"),
+]
+VOICE = os.environ.get("TTS_VOICE", "en-US-AvaMultilingualNeural")
+
+
+def voices():
+    out = list(VOICES)
+    if VOICE not in {v[0] for v in out}:
+        out.insert(0, (VOICE, f"{VOICE} · custom"))
+    return out
 
 
 def _norm(text):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
-async def synthesize(text, path):
+async def synthesize(text, path, voice=VOICE):
     """Write mp3 to path; return word-boundary events as (start_ms, dur_ms, text)."""
-    comm = edge_tts.Communicate(text, VOICE, boundary="WordBoundary")
+    comm = edge_tts.Communicate(text, voice, boundary="WordBoundary")
     events = []
     with open(path, "wb") as f:
         async for chunk in comm.stream():

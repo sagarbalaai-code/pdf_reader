@@ -6,7 +6,7 @@ header {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 16px; background: #26282d; border-bottom: 1px solid #35373d;
 }
-.btn, .controls button, select {
+.btn, .controls button, #previewVoice, select {
   background: #3a3d44; color: inherit; border: 0; border-radius: 6px;
   padding: 7px 12px; cursor: pointer; font: inherit;
 }

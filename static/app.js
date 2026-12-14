@@ -1,10 +1,10 @@
 const $ = (s) => document.querySelector(s);
 const viewer = $('#viewer'), statusEl = $('#status'), captionEl = $('#caption');
-const playBtn = $('#play'), speedEl = $('#speed');
+const playBtn = $('#play'), speedEl = $('#speed'), voiceEl = $('#voice');
 
 let doc = null, items = [], idx = -1, audio = null, playing = false, waiting = false;
 let hits = [], pageOvs = [], wordEl = null, lastActive = -1, lastMark = '';
-let events = null, lastFocus = 0;
+let events = null, lastFocus = 0, previewAudio = null;
 
 const pct = (v, total) => (v / total * 100) + '%';
 
@@ -198,6 +198,7 @@ function reset() {
   if (events) events.close();
   events = null;
   stopAudio();
+  if (previewAudio) { previewAudio.pause(); previewAudio = null; }
   doc = null; items = []; idx = -1; playing = false; waiting = false;
   lastActive = -1; lastMark = ''; lastFocus = 0;
   hits = []; pageOvs = [];
@@ -214,6 +215,7 @@ $('#file').onchange = async (e) => {
   statusEl.textContent = 'Reading PDF…';
   const fd = new FormData();
   fd.append('file', file);
+  fd.append('voice', voiceEl.value);
   const r = await fetch('/api/upload', { method: 'POST', body: fd });
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
@@ -233,6 +235,30 @@ $('#file').onchange = async (e) => {
   viewer.scrollIntoView();
 };
 
+async function loadVoices() {
+  const d = await (await fetch('/api/voices')).json();
+  for (const v of d.voices) {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = v.label;
+    voiceEl.appendChild(o);
+  }
+  const saved = localStorage.getItem('voice');
+  voiceEl.value = [...voiceEl.options].some((o) => o.value === saved) ? saved : d.default;
+}
+
+voiceEl.onchange = () => {
+  localStorage.setItem('voice', voiceEl.value);
+  if (doc) statusEl.textContent = 'Voice saved — applies to your next PDF';
+};
+$('#previewVoice').onclick = () => {
+  if (playing) togglePlay();
+  if (previewAudio) previewAudio.pause();
+  previewAudio = new Audio(`/api/preview/${voiceEl.value}`);
+  previewAudio.play().catch(() => {});
+};
+
+loadVoices();
 playBtn.onclick = togglePlay;
 $('#prev').onclick = () => jump(-1);
 $('#next').onclick = () => jump(1);

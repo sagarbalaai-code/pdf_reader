@@ -11,13 +11,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/uvicorn app:app --port 8000
 ```
 
-Open http://localhost:8000.
+Open http://localhost:8000. Pick a narrator voice in the header (Preview auditions it);
+the choice is saved in the browser and applies to the next PDF you upload.
 
 ## Environment
 
 | Variable | Purpose |
 |---|---|
-| `TTS_VOICE` | Edge TTS voice (default `en-US-AriaNeural`) |
+| `TTS_VOICE` | Edge TTS voice (default `en-US-AvaMultilingualNeural`) |
 | `VLM_BASE_URL` | OpenAI-compatible base URL for image explanations, e.g. `https://openrouter.ai/api/v1` |
 | `VLM_API_KEY` | API key for the above |
 | `VLM_MODEL` | Vision model name, e.g. `google/gemini-2.0-flash-001` |

@@ -7,13 +7,13 @@ import uuid
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from parser import parse_pdf, render_page
-from synth import align, synthesize
+from synth import VOICE, align, synthesize, voices
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
@@ -89,7 +89,7 @@ async def prepare(doc):
             if item["kind"] == "image":
                 item["text"] = await explain_image(folder / item["crop"])
             if item["text"].strip():
-                events = await synthesize(item["text"], folder / f"{item['id']}.mp3")
+                events = await synthesize(item["text"], folder / f"{item['id']}.mp3", doc["voice"])
                 item["audio"] = f"/api/doc/{doc['id']}/audio/{item['id']}.mp3"
                 item["timings"] = align([w["w"] for w in item["words"]], events)
         except Exception as e:
@@ -111,10 +111,37 @@ async def prepare(doc):
         q.put_nowait(None)
 
 
+PREVIEW_TEXT = "This is how I will read your document. Clear, natural, and easy to follow."
+
+
+@app.get("/api/voices")
+async def list_voices():
+    return {"default": VOICE, "voices": [{"id": i, "label": l} for i, l in voices()]}
+
+
+@app.get("/api/preview/{voice}")
+async def preview(voice: str):
+    if voice not in {v[0] for v in voices()}:
+        raise HTTPException(404, "Unknown voice")
+    folder = DATA / "previews"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{voice}.mp3"
+    if not path.exists():
+        tmp = folder / f"{voice}.tmp"
+        try:
+            await synthesize(PREVIEW_TEXT, tmp, voice)
+        except Exception as e:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(502, f"Voice preview failed: {e}")
+        tmp.replace(path)
+    return FileResponse(path, media_type="audio/mpeg")
+
+
 @app.post("/api/upload")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), voice: str = Form("")):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
+    voice = voice if voice in {v[0] for v in voices()} else VOICE
     doc_id = uuid.uuid4().hex[:12]
     folder = DATA / doc_id
     (folder / "pages").mkdir(parents=True)
@@ -125,7 +152,7 @@ async def upload(file: UploadFile = File(...)):
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(400, f"Could not parse PDF: {e}")
-    doc = {"id": doc_id, "complete": False, "focus": 0, **parsed}
+    doc = {"id": doc_id, "complete": False, "focus": 0, "voice": voice, **parsed}
     docs[doc_id] = doc
     asyncio.create_task(prepare(doc))
     return doc
