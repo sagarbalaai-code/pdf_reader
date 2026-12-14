@@ -1,0 +1,42 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #1c1d21; color: #e7e7ea; }
+
+header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px; background: #26282d; border-bottom: 1px solid #35373d;
+}
+.btn, .controls button, select {
+  background: #3a3d44; color: inherit; border: 0; border-radius: 6px;
+  padding: 7px 12px; cursor: pointer; font: inherit;
+}
+.primary { background: #3b82f6; color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+#status { flex: 1; color: #aaa; min-width: 140px; }
+.controls { display: flex; align-items: center; gap: 8px; }
+
+#viewer { max-width: 1000px; margin: 0 auto; padding: 20px 16px 45vh; }
+
+.page { position: relative; background: #fff; margin: 0 auto 16px; width: 100%; box-shadow: 0 2px 12px #0008; }
+.page img { display: block; width: 100%; height: auto; user-select: none; }
+.ov { position: absolute; inset: 0; }
+
+.hit { position: absolute; z-index: 1; border-radius: 2px; cursor: pointer; }
+.hit:hover { background: rgba(59, 130, 246, .15); }
+.hit.active { background: rgba(255, 208, 0, .22); }
+.hit.img { border: 1px solid transparent; }
+.hit.img.active { border: 2px solid #f59e0b; background: rgba(245, 158, 11, .15); }
+
+.word {
+  position: absolute; z-index: 3; pointer-events: none;
+  background: rgba(255, 180, 0, .65); border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 180, 0, .85);
+}
+
+#caption {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 30; max-width: 720px; width: calc(100% - 32px);
+  padding: 10px 16px; border-radius: 8px;
+  background: #26282de6; border: 1px solid #444;
+}
+#caption[hidden] { display: none; }

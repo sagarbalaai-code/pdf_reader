@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReadAlong</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <label class="btn primary">Open PDF<input id="file" type="file" accept="application/pdf" hidden></label>
+  <span id="status">Choose a PDF to start</span>
+  <div class="controls">
+    <button id="prev" disabled>Prev</button>
+    <button id="play" disabled>Play</button>
+    <button id="next" disabled>Next</button>
+    <select id="speed" title="Speed">
+      <option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option>
+      <option value="2">2×</option>
+    </select>
+  </div>
+</header>
+<div id="caption" hidden></div>
+<main id="viewer"></main>
+<script src="/static/app.js"></script>
+</body>
+</html>
