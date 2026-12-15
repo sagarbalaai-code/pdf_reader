@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const viewer = $('#viewer'), statusEl = $('#status'), captionEl = $('#caption');
-const playBtn = $('#play'), speedEl = $('#speed'), voiceEl = $('#voice');
+const playBtn = $('#play'), speedEl = $('#speed'), voiceEl = $('#voice'), providerEl = $('#provider');
+let providerMap = {};
 
 let doc = null, items = [], idx = -1, audio = null, playing = false, waiting = false;
 let hits = [], pageOvs = [], wordEl = null, lastActive = -1, lastMark = '';
@@ -241,6 +242,7 @@ $('#file').onchange = async (e) => {
   e.target.value = '';
   const fd = new FormData();
   fd.append('file', file);
+  fd.append('provider', providerEl.value);
   fd.append('voice', voiceEl.value);
   await submit(fd, '/api/upload', 'Reading PDF…');
 };
@@ -256,30 +258,62 @@ $('#readText').onclick = async () => {
   if (!text) { pasteText.focus(); return; }
   const fd = new FormData();
   fd.append('text', text);
+  fd.append('provider', providerEl.value);
   fd.append('voice', voiceEl.value);
   if (await submit(fd, '/api/text', 'Preparing text…')) pastePanel.hidden = true;
 };
 
-async function loadVoices() {
-  const d = await (await fetch('/api/voices')).json();
-  for (const v of d.voices) {
+function fillVoices() {
+  const p = providerMap[providerEl.value];
+  voiceEl.innerHTML = '';
+  for (const v of p.voices) {
     const o = document.createElement('option');
     o.value = v.id;
     o.textContent = v.label;
     voiceEl.appendChild(o);
   }
-  const saved = localStorage.getItem('voice');
-  voiceEl.value = [...voiceEl.options].some((o) => o.value === saved) ? saved : d.default;
+  const saved = localStorage.getItem(`voice:${p.id}`);
+  voiceEl.value = p.voices.some((v) => v.id === saved) ? saved : p.default;
 }
 
-voiceEl.onchange = () => {
-  localStorage.setItem('voice', voiceEl.value);
+function warmupLocal() {
+  if (providerEl.value === 'kokoro')
+    fetch(`/api/warmup/kokoro/${voiceEl.value}`, { method: 'POST' }).catch(() => {});
+}
+
+async function loadVoices() {
+  const d = await (await fetch('/api/voices')).json();
+  providerMap = Object.fromEntries(d.providers.map((p) => [p.id, p]));
+  for (const p of d.providers) {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.label;
+    providerEl.appendChild(o);
+  }
+  const saved = localStorage.getItem('provider');
+  providerEl.value = providerMap[saved] ? saved : d.default_provider;
+  fillVoices();
+  warmupLocal();
+}
+
+function voiceChanged() {
   if (doc) statusEl.textContent = 'Voice saved — applies to your next upload';
+}
+providerEl.onchange = () => {
+  localStorage.setItem('provider', providerEl.value);
+  fillVoices();
+  warmupLocal();
+  voiceChanged();
+};
+voiceEl.onchange = () => {
+  localStorage.setItem(`voice:${providerEl.value}`, voiceEl.value);
+  warmupLocal();
+  voiceChanged();
 };
 $('#previewVoice').onclick = () => {
   if (playing) togglePlay();
   if (previewAudio) previewAudio.pause();
-  previewAudio = new Audio(`/api/preview/${voiceEl.value}`);
+  previewAudio = new Audio(`/api/preview/${providerEl.value}/${voiceEl.value}`);
   previewAudio.play().catch(() => {});
 };
 

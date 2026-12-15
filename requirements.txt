@@ -5,3 +5,4 @@ edge-tts
 httpx
 python-multipart
 markdown
+kokoro

@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from parser import build_text_pdf, parse_pdf, render_page
-from synth import VOICE, align, synthesize, voices
+from synth import DEFAULT_PROVIDER, align, providers, synthesize, warmup
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
@@ -74,6 +74,7 @@ async def prepare(doc):
     folder = DATA / doc["id"]
     items = doc["items"]
     pending = set(range(len(items)))
+    sem = asyncio.Semaphore(1 if doc["provider"] == "kokoro" else WORKERS)
 
     def pick():
         if not pending:
@@ -89,8 +90,8 @@ async def prepare(doc):
             if item["kind"] == "image":
                 item["text"] = await explain_image(folder / item["crop"])
             if item["text"].strip():
-                events = await synthesize(item["text"], folder / f"{item['id']}.mp3", doc["voice"])
-                item["audio"] = f"/api/doc/{doc['id']}/audio/{item['id']}.mp3"
+                path, events = await synthesize(doc["provider"], item["text"], folder / item["id"], doc["voice"])
+                item["audio"] = f"/api/doc/{doc['id']}/audio/{path.name}"
                 item["timings"] = align([w["w"] for w in item["words"]], events)
         except Exception as e:
             print(f"prepare {item['id']} failed: {e}")
@@ -101,8 +102,12 @@ async def prepare(doc):
         })
 
     async def worker():
-        while (i := pick()) is not None:
-            await process(i)
+        while True:
+            async with sem:
+                i = pick()
+                if i is None:
+                    return
+                await process(i)
 
     await asyncio.gather(*(worker() for _ in range(WORKERS)))
     doc["complete"] = True
@@ -116,40 +121,51 @@ PREVIEW_TEXT = "This is how I will read your document. Clear, natural, and easy 
 
 @app.get("/api/voices")
 async def list_voices():
-    return {"default": VOICE, "voices": [{"id": i, "label": l} for i, l in voices()]}
+    return {"default_provider": DEFAULT_PROVIDER, "providers": providers()}
 
 
-@app.get("/api/preview/{voice}")
-async def preview(voice: str):
-    if voice not in {v[0] for v in voices()}:
+@app.post("/api/warmup/{provider}/{voice}")
+async def warmup_provider(provider: str, voice: str):
+    valid = {p["id"]: {v["id"] for v in p["voices"]} for p in providers()}
+    if provider in valid and voice in valid[provider]:
+        asyncio.create_task(asyncio.to_thread(warmup, provider, voice))
+    return {"ok": True}
+
+
+@app.get("/api/preview/{provider}/{voice}")
+async def preview(provider: str, voice: str):
+    valid = {p["id"]: {v["id"] for v in p["voices"]} for p in providers()}
+    if provider not in valid or voice not in valid[provider]:
         raise HTTPException(404, "Unknown voice")
     folder = DATA / "previews"
     folder.mkdir(exist_ok=True)
-    path = folder / f"{voice}.mp3"
+    path = folder / f"{provider}_{voice}.{'wav' if provider == 'kokoro' else 'mp3'}"
     if not path.exists():
-        tmp = folder / f"{voice}.tmp"
         try:
-            await synthesize(PREVIEW_TEXT, tmp, voice)
+            await synthesize(provider, PREVIEW_TEXT, folder / f"{provider}_{voice}", voice)
         except Exception as e:
-            tmp.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
             raise HTTPException(502, f"Voice preview failed: {e}")
-        tmp.replace(path)
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path)
 
 
-def _pick_voice(voice):
-    return voice if voice in {v[0] for v in voices()} else VOICE
+def _pick(provider, voice):
+    options = {p["id"]: p for p in providers()}
+    provider = provider if provider in options else DEFAULT_PROVIDER
+    voices = {v["id"] for v in options[provider]["voices"]}
+    return provider, voice if voice in voices else options[provider]["default"]
 
 
-def _register(parsed, voice, doc_id):
-    doc = {"id": doc_id, "complete": False, "focus": 0, "voice": voice, **parsed}
+def _register(parsed, provider, voice, doc_id):
+    provider, voice = _pick(provider, voice)
+    doc = {"id": doc_id, "complete": False, "focus": 0, "provider": provider, "voice": voice, **parsed}
     docs[doc_id] = doc
     asyncio.create_task(prepare(doc))
     return doc
 
 
 @app.post("/api/upload")
-async def upload(file: UploadFile = File(...), voice: str = Form("")):
+async def upload(file: UploadFile = File(...), provider: str = Form(""), voice: str = Form("")):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
     doc_id = uuid.uuid4().hex[:12]
@@ -162,11 +178,11 @@ async def upload(file: UploadFile = File(...), voice: str = Form("")):
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(400, f"Could not parse PDF: {e}")
-    return _register(parsed, _pick_voice(voice), doc_id)
+    return _register(parsed, provider, voice, doc_id)
 
 
 @app.post("/api/text")
-async def from_text(text: str = Form(...), voice: str = Form("")):
+async def from_text(text: str = Form(...), provider: str = Form(""), voice: str = Form("")):
     if not text.strip():
         raise HTTPException(400, "Pasted text is empty")
     doc_id = uuid.uuid4().hex[:12]
@@ -179,7 +195,7 @@ async def from_text(text: str = Form(...), voice: str = Form("")):
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(400, f"Could not process text: {e}")
-    return _register(parsed, _pick_voice(voice), doc_id)
+    return _register(parsed, provider, voice, doc_id)
 
 
 @app.post("/api/doc/{doc_id}/focus/{index}")
@@ -233,7 +249,7 @@ async def audio(doc_id: str, name: str):
     path = DATA / doc_id / Path(name).name
     if not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path)
 
 
 def _page_file(folder, n):
