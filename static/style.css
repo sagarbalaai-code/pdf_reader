@@ -33,6 +33,16 @@ button:disabled { opacity: .45; cursor: default; }
   box-shadow: 0 0 0 1px rgba(255, 180, 0, .85);
 }
 
+#pastePanel { max-width: 1000px; margin: 16px auto 0; padding: 0 16px; }
+#pastePanel[hidden] { display: none; }
+#pastePanel textarea {
+  width: 100%; min-height: 220px; resize: vertical; padding: 12px;
+  border-radius: 8px; border: 1px solid #3a3d44;
+  background: #26282d; color: inherit; font: inherit; line-height: 1.5;
+}
+.paste-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.hint { color: #9a9aa5; font-size: 13px; }
+
 #caption {
   position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
   z-index: 30; max-width: 720px; width: calc(100% - 32px);

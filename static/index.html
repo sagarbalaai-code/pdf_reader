@@ -9,6 +9,7 @@
 <body>
 <header>
   <label class="btn primary">Open PDF<input id="file" type="file" accept="application/pdf" hidden></label>
+  <button id="pasteBtn" class="btn">Paste text</button>
   <span id="status">Choose a PDF to start</span>
   <select id="voice" title="Narrator voice"></select>
   <button id="previewVoice" title="Hear this voice">Preview</button>
@@ -25,6 +26,14 @@
     </select>
   </div>
 </header>
+<section id="pastePanel" hidden>
+  <textarea id="pasteText" placeholder="Paste plain text or Markdown here…"></textarea>
+  <div class="paste-actions">
+    <button id="readText" class="btn primary">Read aloud</button>
+    <button id="closePaste" class="btn">Cancel</button>
+    <span class="hint">Markdown syntax (#, *, -, code fences) is formatted, not read aloud.</span>
+  </div>
+</section>
 <div id="caption" hidden></div>
 <main id="viewer"></main>
 <script src="/static/app.js"></script>

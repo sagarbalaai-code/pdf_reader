@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from parser import parse_pdf, render_page
+from parser import build_text_pdf, parse_pdf, render_page
 from synth import VOICE, align, synthesize, voices
 
 BASE = Path(__file__).resolve().parent
@@ -137,11 +137,21 @@ async def preview(voice: str):
     return FileResponse(path, media_type="audio/mpeg")
 
 
+def _pick_voice(voice):
+    return voice if voice in {v[0] for v in voices()} else VOICE
+
+
+def _register(parsed, voice, doc_id):
+    doc = {"id": doc_id, "complete": False, "focus": 0, "voice": voice, **parsed}
+    docs[doc_id] = doc
+    asyncio.create_task(prepare(doc))
+    return doc
+
+
 @app.post("/api/upload")
 async def upload(file: UploadFile = File(...), voice: str = Form("")):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
-    voice = voice if voice in {v[0] for v in voices()} else VOICE
     doc_id = uuid.uuid4().hex[:12]
     folder = DATA / doc_id
     (folder / "pages").mkdir(parents=True)
@@ -152,10 +162,24 @@ async def upload(file: UploadFile = File(...), voice: str = Form("")):
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(400, f"Could not parse PDF: {e}")
-    doc = {"id": doc_id, "complete": False, "focus": 0, "voice": voice, **parsed}
-    docs[doc_id] = doc
-    asyncio.create_task(prepare(doc))
-    return doc
+    return _register(parsed, _pick_voice(voice), doc_id)
+
+
+@app.post("/api/text")
+async def from_text(text: str = Form(...), voice: str = Form("")):
+    if not text.strip():
+        raise HTTPException(400, "Pasted text is empty")
+    doc_id = uuid.uuid4().hex[:12]
+    folder = DATA / doc_id
+    (folder / "pages").mkdir(parents=True)
+    pdf = folder / "source.pdf"
+    try:
+        await run_in_threadpool(build_text_pdf, text, pdf)
+        parsed = await run_in_threadpool(parse_pdf, pdf, folder)
+    except Exception as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(400, f"Could not process text: {e}")
+    return _register(parsed, _pick_voice(voice), doc_id)
 
 
 @app.post("/api/doc/{doc_id}/focus/{index}")

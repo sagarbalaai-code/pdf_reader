@@ -1,8 +1,9 @@
 # ReadAlong
 
-Upload a PDF, hear it read aloud with word-by-word highlighting. Images in the
-document are cropped, highlighted, and (optionally) described by a vision model
-when the reader reaches them.
+Upload a PDF (or paste plain text / Markdown), hear it read aloud with word-by-word
+highlighting. Markdown formatting is converted to a typeset page — syntax such as
+`#`, `**`, backticks and `-` is never spoken. Images in PDFs are cropped, highlighted,
+and (optionally) described by a vision model when the reader reaches them.
 
 ## Run
 
@@ -12,7 +13,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Open http://localhost:8000. Pick a narrator voice in the header (Preview auditions it);
-the choice is saved in the browser and applies to the next PDF you upload.
+the choice is saved in the browser and applies to the next upload.
 
 ## Environment
 

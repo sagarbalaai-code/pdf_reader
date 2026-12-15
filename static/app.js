@@ -208,31 +208,56 @@ function reset() {
   for (const id of ['play', 'prev', 'next']) $('#' + id).disabled = true;
 }
 
-$('#file').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  reset();
-  statusEl.textContent = 'Reading PDF…';
-  const fd = new FormData();
-  fd.append('file', file);
-  fd.append('voice', voiceEl.value);
-  const r = await fetch('/api/upload', { method: 'POST', body: fd });
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}));
-    statusEl.textContent = body.detail || 'Upload failed';
-    return;
-  }
-  doc = await r.json();
+function startDoc(d) {
+  doc = d;
   items = doc.items;
   buildViewer();
   if (!items.length) {
-    statusEl.textContent = 'No extractable text found (scanned PDF?)';
+    statusEl.textContent = 'No readable text found';
     return;
   }
   for (const id of ['play', 'prev', 'next']) $('#' + id).disabled = false;
   updateStatus();
   connect(doc.id);
   viewer.scrollIntoView();
+}
+
+async function submit(formData, url, label) {
+  reset();
+  statusEl.textContent = label;
+  const r = await fetch(url, { method: 'POST', body: formData });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    statusEl.textContent = body.detail || 'Request failed';
+    return false;
+  }
+  startDoc(await r.json());
+  return true;
+}
+
+$('#file').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('voice', voiceEl.value);
+  await submit(fd, '/api/upload', 'Reading PDF…');
+};
+
+const pastePanel = $('#pastePanel'), pasteText = $('#pasteText');
+$('#pasteBtn').onclick = () => {
+  pastePanel.hidden = !pastePanel.hidden;
+  if (!pastePanel.hidden) pasteText.focus();
+};
+$('#closePaste').onclick = () => { pastePanel.hidden = true; };
+$('#readText').onclick = async () => {
+  const text = pasteText.value.trim();
+  if (!text) { pasteText.focus(); return; }
+  const fd = new FormData();
+  fd.append('text', text);
+  fd.append('voice', voiceEl.value);
+  if (await submit(fd, '/api/text', 'Preparing text…')) pastePanel.hidden = true;
 };
 
 async function loadVoices() {
@@ -249,7 +274,7 @@ async function loadVoices() {
 
 voiceEl.onchange = () => {
   localStorage.setItem('voice', voiceEl.value);
-  if (doc) statusEl.textContent = 'Voice saved — applies to your next PDF';
+  if (doc) statusEl.textContent = 'Voice saved — applies to your next upload';
 };
 $('#previewVoice').onclick = () => {
   if (playing) togglePlay();
